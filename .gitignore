@@ -43,3 +43,10 @@ data/PFAS/*
 
 # Ignore demo_assets folder. Eventually this will be fetched from Zenodo
 demo_assets/
+
+# Method comparison (t-SNE vs UMAP vs GTM): coordinates, models and archived notebooks stay local;
+# tables and PNG figures in method_comparison/output are tracked
+method_comparison/data/
+method_comparison/models/
+method_comparison/archive/
+method_comparison/output/figures/*.html
