@@ -11,15 +11,15 @@ reference_folder_name = "COCONUT"
 model = load_model(reference_file_name)
 offset = load_model_offset(reference_file_name)
 
-MODE = 'transform'  # other options: 'lookup', 'lookup_transform'
+MODE = 'lookup_transform'  # other options: 'lookup', 'lookup_transform'
 
 # load target data to plot
 datasets = [
-            ("AgroTrak", "agrotrak_zhang_2025"),
+            #("AgroTrak", "agrotrak_zhang_2025"),
             # ("COCONUT", "coconut"),
             ("DrugBank", "drugbank_5.1.13"),
-            # ("PFAS", "pfas_nist"),
-            # ("PlastChem", "plastchem_db_v1.01"),
+            #("PFAS", "pfas_nist"),
+            #("PlastChem", "plastchem_db_v1.01"),
             # ("ZeroPM", "zeropm"),
             ]
 for folder_name, file_name in datasets:
@@ -58,9 +58,9 @@ for folder_name, file_name in datasets:
 
 
 # Transforming
-# AgroTrak: done
-# COCONUT: done
-# DrugBank: done
-# PFAS: done
-# PlastChem: 
-# ZeroPM: done
+# AgroTrak: none
+# COCONUT: Drugbank
+# DrugBank: none
+# PFAS: none
+# PlastChem: none
+# ZeroPM: AgroTrak, DrugBank, PFAS, PlastChem - running

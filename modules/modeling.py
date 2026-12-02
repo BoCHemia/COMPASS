@@ -64,18 +64,20 @@ def fit_tsne_model(df_fingerprints):
     print('Finished training')
     return tsne, coordinates
 
-def save_model(model, file_name):
+def save_model(model, file_name, method="tSNE", base_dir="models"):
     """
-    Save model as joblib object to models folder
-    :param model: trained t-SNE model
+    Save model as joblib object (<base_dir>/<file_name>_trained_<method>.zlib)
+    :param model: trained model (t-SNE by default)
     :param file_name: name tag of the original data file (e.g. for 'data_market.csv' the file_name would be 'data_market')
+    :param method: method tag in the file name: 'tSNE' (default), 'UMAP', 'GTM'
+    :param base_dir: folder relative to the project root
     """
     ensure_dirs()
-    # Saving trained t-SNE object to temp folder
-    model_path = os.path.join(PROJECT_ROOT, "models", file_name + '_trained_tSNE.zlib')
-    print("--> joblib t-SNE object")
+    os.makedirs(os.path.join(PROJECT_ROOT, base_dir), exist_ok=True)
+    model_path = os.path.join(PROJECT_ROOT, base_dir, f"{file_name}_trained_{method}.zlib")
+    print(f"--> joblib {method} object")
     joblib.dump(model, model_path, compress=5)
-    print(f"Saved fitted t-SNE embedding to {model_path}")
+    print(f"Saved fitted {method} model to {model_path}")
 
 def save_model_offset(offset, file_name):
     offset_path = os.path.join(PROJECT_ROOT, "models", file_name + '_offset.csv')
@@ -88,17 +90,21 @@ def load_model_offset(file_name):
     print(f"Loaded model offset from {offset_path}")
     return offset
 
-def save_coordinates(coordinates, folder_name, file_name, reference_name="", base_dir="data"):
+def save_coordinates(coordinates, folder_name, file_name, reference_name="", base_dir="data",
+                     method="", input_dir=None):
     """
-    Save coordinates to output file in data folder (data/[folder_name]/output_[file_name].csv)
+    Save coordinates to output file (<base_dir>/[folder_name]/output_[file_name][_on_reference][_method].csv)
 
     :param coordinates: coordinates as received from model fitting with index as InChIKey
     :param folder_name: folder name for saving the input file annotated with TSNE coordinates
     :param file_name: name tag of the original data file (e.g. for 'data_market.csv')
     :param reference_name: Name tag of the reference data
+    :param method: if given, appended in lower case to the file name (e.g. 'UMAP' -> ..._umap.csv);
+        default '' (t-SNE files)
+    :param input_dir: folder of input_[file_name].csv; default: same as base_dir
     """
     # load input df
-    user_input_folder = os.path.join(PROJECT_ROOT, base_dir, folder_name)
+    user_input_folder = os.path.join(PROJECT_ROOT, input_dir or base_dir, folder_name)
     assert user_input_folder
     if user_input_folder:
         input_df_path = os.path.join(user_input_folder, "input_" + file_name + ".csv")
@@ -111,13 +117,16 @@ def save_coordinates(coordinates, folder_name, file_name, reference_name="", bas
 
     if reference_name:
         file_name += "_on_" + reference_name
+    if method:
+        file_name += "_" + method.lower()
     # save data frame annotated with t-SNE coordinates
+    os.makedirs(os.path.join(PROJECT_ROOT, base_dir, folder_name), exist_ok=True)
     coordinates_path = os.path.join(PROJECT_ROOT, base_dir, folder_name, "output_" + file_name + '.csv')
     df_coordinates.to_csv(coordinates_path, index=False)
     print(f"Saved coordinates to {coordinates_path}")
 
     
-def load_coordinates(folder_name, file_name, reference_data="", base_dir="data"):
+def load_coordinates(folder_name, file_name, reference_data="", base_dir="data", method=""):
     """
     Load t-SNE coordinates from file
 
@@ -125,10 +134,14 @@ def load_coordinates(folder_name, file_name, reference_data="", base_dir="data")
     :param file_name: name tag
     :param reference_data: If indicated, load coordinates of mapping of "file_name" on "reference_data"
     :param base_dir: base directory to load coordinates from
+    :param method: method suffix of the file name, e.g. 'UMAP' -> output_[file_name]_umap.csv;
+        default '' (t-SNE files)
     :return: t-SNE coordinates
     """
     if reference_data:
         file_name += f'_on_{reference_data}'
+    if method:
+        file_name += "_" + method.lower()
     coordinates_path = os.path.join(PROJECT_ROOT, base_dir, folder_name, "output_" + file_name + '.csv')
     coordinates = pd.read_csv(coordinates_path) #, usecols=minimal_columns)
     # if not compound information is stored in the coordinates files, fetch it from the output file
@@ -142,14 +155,16 @@ def load_coordinates(folder_name, file_name, reference_data="", base_dir="data")
     print("Coordinates loaded from {}".format(coordinates_path))
     return coordinates
 
-def load_model(file_name):
+def load_model(file_name, method="tSNE", base_dir="models"):
     """
-    Load model from joblib object in models folder
+    Load model from joblib object (<base_dir>/<file_name>_trained_<method>.zlib)
     :param file_name: name tag of the original data file (e.g. 'data_market' for 'data_market.csv')
+    :param method: method tag in the file name: 'tSNE' (default), 'UMAP', 'GTM'
+    :param base_dir: folder relative to the project root
     :return: model object
     """
     print("--> Loading model")
-    model_path = os.path.join(PROJECT_ROOT, "models", file_name + '_trained_tSNE.zlib')
+    model_path = os.path.join(PROJECT_ROOT, base_dir, f"{file_name}_trained_{method}.zlib")
     print("loading joblib model from: " + model_path)
     model = joblib.load(filename=model_path)
     return model
