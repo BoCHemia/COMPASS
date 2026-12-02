@@ -26,9 +26,11 @@ save_model(model=trained_model, file_name=input_data_name)
 save_coordinates(coordinates=coordinates, folder_name=input_folder_name, file_name=input_data_name)
 
 ### save model offset ###
-offset_init = pd.DataFrame({0:{'TSNE1': 0, 'TSNE':0}}).T
-coordinates_re = transform_target(trained_model, df_fingerprints, offset_init)
-offset = coordinates_re[['TSNE1', 'TSNE2']].mean().to_frame().T
+# openTSNE's transform() (TSNEEmbedding.transform, openTSNE 1.0.2) first re-centres the fitted
+# embedding in place on the centre of its bounding box, so transformed coordinates are shifted by
+# -(max + min) / 2 relative to the fitted coordinates. transform_target subtracts this offset.
+xy = coordinates[['TSNE1', 'TSNE2']]
+offset = (-(xy.max() + xy.min()) / 2).to_frame().T
 save_model_offset(offset, input_data_name)
 
 ### Optional ###
