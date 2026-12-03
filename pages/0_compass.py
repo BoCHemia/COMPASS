@@ -22,7 +22,7 @@ def main():
     # each time, and should not be exposed to users in the app; this is just for development purposes
     MODE = os.getenv("COMPASS_MODE", "demo").strip().lower()
 
-    # MODE = 'test_demo'  # todo: !!!! remove !!!!
+    MODE = 'test_demo'  # todo: !!!! remove !!!!
     IS_DEMO = MODE in ["demo", "test_demo"]
 
     if MODE == "demo":
@@ -618,7 +618,8 @@ def main():
                 if custom_palette_ref:
                     palette_ref = (custom_palette_ref if color_type_ref != 'binary' else binary_color_map)
                 else:
-                    palette_ref = ('Alphabet' if color_type_ref == 'discrete'
+                    palette_ref = ('Chemistry_30' if hue_ref == 'Superclass'
+                                   else 'Alphabet' if color_type_ref == 'discrete'
                                    else binary_color_map if color_type_ref == 'binary'
                                    else 'Spectral')
 
@@ -645,7 +646,8 @@ def main():
                     if custom_palette_target:
                         palette_target = (custom_palette_target if color_type_target != 'binary' else binary_color_map)
                     else:
-                        palette_target = ('Alphabet' if color_type_target == 'discrete'
+                        palette_target = ( 'Chemistry_30' if hue_ref == 'Superclass'
+                                            else 'Alphabet' if color_type_target == 'discrete'
                                             else binary_color_map if color_type_target == 'binary'
                                             else 'Spectral')
 
@@ -775,7 +777,7 @@ def main():
 
 
         required = {"Superclass", "Class", "Subclass"}
-        palette = ('Alphabet' if custom_palette is None else custom_palette)
+        palette = ('Chemistry_30' if custom_palette is None else custom_palette)
 
         # --- Reference ---
         if required.issubset(reference_coordinates.columns):
