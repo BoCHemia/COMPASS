@@ -1,5 +1,6 @@
 # This script was used to explore PFAS, I left the script here for the record.
 # Data / methods might be outdated.
+from config.datasets import DATASETS
 from modules.modeling import *
 from modules.visualizing import *
 
@@ -7,13 +8,13 @@ from modules.visualizing import *
 
 # load reference coordinates
 reference_folder = 'PFAS'
-reference_file = 'pfas_nist'
+reference_file = DATASETS["PFAS"]
 reference_coordinates = load_coordinates(reference_folder, reference_file)
 
 # load input coordinates, to be mapped to reference
 input_folder = 'input'
 input_file = 'enviPath'
-reference_file = 'pfas_nist'
+reference_file = DATASETS["PFAS"]
 new_coordinates = load_coordinates(folder_name=input_folder, file_name=input_file, reference_data=reference_file)
 
 figure = chemical_space_plot_grey(reference_coordinates, hover_data=['INCHIKEY', 'SMILES'], opacity=0.8)
@@ -31,7 +32,7 @@ save_figure(figure, output_filename)
 
 ##### Plot 2: NIST PFAS on ZeroPM ######
 reference_folder = 'ZeroPM'
-reference_file = 'zeropm'
+reference_file = DATASETS["ZeroPM"]
 reference_coordinates = load_coordinates(reference_folder, reference_file)
 
 # load input coordinates, to be mapped to reference

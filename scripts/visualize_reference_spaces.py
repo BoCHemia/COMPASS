@@ -23,12 +23,12 @@ DATASETS = [
 ]
 
 FILE_PATHS = [
-    "../data/ZeroPM/output_zeropm.csv",
-    "../data/COCONUT/output_coconut.csv",
-    "../data/DrugBank/output_drugbank_5.1.13.csv",
+    "../data/ZeroPM/output_zeropm_v0.9.0.csv",
+    "../data/COCONUT/output_coconut_v9.csv",
+    "../data/DrugBank/output_drugbank_v5.1.13.csv",
     "../data/PlastChem/output_plastchem_db_v1.01.csv",
     "../data/AgroTrak/output_agrotrak_zhang_2025.csv",
-    "../data/PFAS/output_pfas_nist.csv",
+    "../data/PFAS/output_pfas_nist_v1.7.csv",
 ]
 
 TOP_N = 11  # number of top superclasses to keep

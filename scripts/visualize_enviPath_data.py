@@ -1,6 +1,7 @@
 # Visualizing enviPath packages directly from the enviPath website
 from seaborn import color_palette
 
+from config.datasets import DATASETS
 from modules.modeling import *
 from modules.visualizing import *
 from tqdm import tqdm
@@ -79,11 +80,11 @@ save_fingerprints(fingerprints=new_fingerprints, file_name=file_name, folder_nam
 
 # transform on ZeroPM
 reference_folder = 'ZeroPM'
-reference_data_name =  'zeropm'
+reference_data_name =  DATASETS["ZeroPM"]
 
 # # Alternatively: transform on NIST
 # reference_folder = "PFAS"
-# reference_data_name = "pfas_nist"
+# reference_data_name = DATASETS["PFAS"]
 
 # Load reference coordinates
 reference_coordinates = load_coordinates(reference_folder, reference_data_name)

@@ -1,3 +1,4 @@
+from config.datasets import DATASETS
 from modules.preprocessing import *
 
 # -----------------------------
@@ -8,7 +9,7 @@ input_path = os.path.join(PROJECT_ROOT, "data")
 temp_path = os.path.join(PROJECT_ROOT, "temp")
 
 folder_name = "DrugBank"
-file_name = "drugbank_5.1.13"
+file_name = DATASETS[folder_name]
 
 # -----------------------------
 # PREPROCESSING
@@ -77,6 +78,13 @@ missing_path = os.path.join(out_dir, f"{file_name}_missing_classyfire.csv")
 df_missing.to_csv(missing_path, index=False)
 
 print(f"{len(df_missing)} of {len(df_classyfire)} entries ({len(df_missing)/len(df_classyfire):.1%}) have no ClassyFire classification. List saved in {missing_path}.")
+
+# -----------------------------
+# FINGERPRINTS
+# -----------------------------
+# Morgan fingerprints (radius 2, 1024 bits) are calculated here and stored as FP_HEX in
+# input_<file>.csv; all other scripts decode them from there (load_fingerprints).
+_, df_classyfire = calculate_fingerprints(df_classyfire)
 
 print(f"Data preparation complete. Saving input_{file_name}.csv.")
 df_classyfire.to_csv(os.path.join(input_path, folder_name, f"input_{file_name}.csv"), index=False)
