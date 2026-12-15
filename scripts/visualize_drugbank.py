@@ -1,10 +1,11 @@
+from config.datasets import DATASETS
 from modules.modeling import *
 from modules.visualizing import *
 
 
 ###### Plot 0: ZeroPM on its own (Superclass) #####
 input_folder = 'ZeroPM'
-input_file = 'zeropm'
+input_file = DATASETS["ZeroPM"]
 coordinates = load_coordinates(folder_name=input_folder, file_name=input_file)
 
 figure = plot_chemical_space(coordinates, nametag='ZeroPM',
@@ -17,7 +18,7 @@ save_figure(figure, output_filename)
 
 ###### Plot 1: Drugbank on its own (Superclass) #####
 input_folder = 'DrugBank'
-input_file = 'drugbank_5.1.13'
+input_file = DATASETS["DrugBank"]
 coordinates = load_coordinates(folder_name=input_folder, file_name=input_file)
 
 figure = plot_chemical_space(coordinates, nametag='DrugBank',
@@ -31,12 +32,12 @@ save_figure(figure, output_filename)
 ###### Plot 2: Drugbank on ZeroPM (Superclass) #####
 # load reference coordinates
 reference_folder = 'ZeroPM'
-reference_file =  'zeropm'
+reference_file =  DATASETS["ZeroPM"]
 reference_coordinates = load_coordinates(reference_folder, reference_file)
 
 # load input coordinates, to be mapped to reference
 input_folder = 'DrugBank'
-input_file = 'drugbank_5.1.13'
+input_file = DATASETS["DrugBank"]
 new_coordinates = load_coordinates(folder_name=input_folder, file_name=input_file, reference_data=reference_file)
 
 figure = plot_chemical_space(reference_coordinates, nametag='ZeroPM reference space', hover_name='PREFERRED_NAME', 
@@ -54,12 +55,12 @@ save_figure(figure, output_filename)
 ###### Plot 3: Drugbank on COCONUT (Superclass) #####
 # load reference coordinates
 reference_folder = 'COCONUT'
-reference_file =  'coconut'
+reference_file =  DATASETS["COCONUT"]
 reference_coordinates = load_coordinates(reference_folder, reference_file)
 
 # load input coordinates, to be mapped to reference
 input_folder = 'DrugBank'
-input_file = 'drugbank_5.1.13'
+input_file = DATASETS["DrugBank"]
 new_coordinates = load_coordinates(folder_name=input_folder, file_name=input_file, reference_data=reference_file)
 
 figure = plot_chemical_space(reference_coordinates, nametag='COCONUT reference space', hover_name='PREFERRED_NAME', 

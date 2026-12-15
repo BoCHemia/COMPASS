@@ -1,21 +1,16 @@
+from config.datasets import DATASETS
 from modules.modeling import *
 from modules.preprocessing import *
 
 #### input ####
 input_folder_name = "ZeroPM"
-input_data_name = "zeropm"
+input_data_name = DATASETS[input_folder_name]
 
-#### load preprocessed data and calculate fingerprints ####
-df = load_input_file(file_name=input_data_name, folder_name=input_folder_name)
-df_fingerprints, df = calculate_fingerprints(df)
-update_df(df, input_folder_name, input_data_name, 'input')
-raw_input_path = os.path.join(PROJECT_ROOT, "data", input_folder_name, f"input_{input_data_name}.csv")
-df.to_csv(raw_input_path, index=False) # save fingerprint hex to input
-save_fingerprints(df_fingerprints, folder_name=input_folder_name, file_name=input_data_name)
-
-#### load training_array from fingerprints file ####
-# --> can be used if fingerprints are already calculated and available in output folder
-df_fingerprints = load_fingerprints(input_folder_name, input_data_name) # --> can be used if fingerprints are already calculated and available in temp folder
+#### load preprocessed data and fingerprints ####
+# The fingerprints are calculated in prepare_<dataset>.py and stored as FP_HEX in input_<file>.csv;
+# they are decoded from there (load_fingerprints / modeling.fingerprints_from_hex), so that
+# re-running a prepare script cannot leave the input file without fingerprints.
+df_fingerprints = load_fingerprints(input_folder_name, input_data_name)
 
 #### train model ####
 trained_model, coordinates = fit_tsne_model(df_fingerprints=df_fingerprints)

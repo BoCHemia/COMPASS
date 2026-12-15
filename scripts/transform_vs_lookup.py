@@ -1,24 +1,25 @@
 
 import sys
 sys.path.append("..")
+from config.datasets import DATASETS
 from modules.modeling import *
 from modules.preprocessing import *
 import time
 
 # load tSNE model object
-reference_file_name = "zeropm"
+reference_file_name = DATASETS["ZeroPM"]
 reference_folder_name = "ZeroPM"
 model = load_model(reference_file_name)
 offset = load_model_offset(reference_file_name)
 
 # load target data to plot
 datasets = [
-            # ("AgroTrak", "agrotrak_zhang_2025"),
-            # ("COCONUT", "coconut"),
-            # ("DrugBank", "drugbank_5.1.13"),
-            ("PFAS", "pfas_nist"),
-            # ("PlastChem", "plastchem_db_v1.01"),
-            # ("ZeroPM", "zeropm")
+            # ("AgroTrak", DATASETS["AgroTrak"]),
+            # ("COCONUT", DATASETS["COCONUT"]),
+            # ("DrugBank", DATASETS["DrugBank"]),
+            ("PFAS", DATASETS["PFAS"]),
+            # ("PlastChem", DATASETS["PlastChem"]),
+            # ("ZeroPM", DATASETS["ZeroPM"])
             ]
 for folder_name, file_name in datasets:
 

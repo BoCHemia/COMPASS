@@ -35,6 +35,7 @@ prompt_toolkit==3.0.51
 psutil==7.0.0
 pubchempy==1.0.5
 pure_eval==0.2.3
+pyarrow==26.0.1
 Pygments==2.19.2
 pynndescent==0.5.13
 pyparsing==3.2.3
@@ -50,6 +51,7 @@ seaborn==0.13.2
 six==1.17.0
 stack-data==0.6.3
 streamlit==1.53.0
+tables==3.11.1
 threadpoolctl==3.6.0
 tornado==6.5.1
 traitlets==5.14.3

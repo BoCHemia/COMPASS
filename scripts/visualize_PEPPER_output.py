@@ -1,3 +1,4 @@
+from config.datasets import DATASETS
 from modules.preprocessing import *
 from pathlib import Path
 from modules.modeling import *
@@ -14,7 +15,7 @@ input_path = os.path.join(PROJECT_ROOT, "data")
 
 # Reference space: ZeroPM
 reference_folder = 'ZeroPM'
-reference_file = 'zeropm'
+reference_file = DATASETS["ZeroPM"]
 
 # Predictions: provide a name tag and the path to the predictions file obtained from pepper
 input_name_tag = 'soil_predictions' # here: soil half-life predictions including uncertainty

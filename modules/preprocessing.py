@@ -156,29 +156,52 @@ def save_user_file(user_dataframe, folder_name, file_name, base_dir="data"):
     print("Target chemicals info saved to ", user_file_path)
 
 
-def load_fingerprints(folder_name, file_name):
-    """
+def fingerprint_from_hex(fp_hex: str) -> DataStructs.ExplicitBitVect:
+    """RDKit fingerprint from its FP_HEX string (ExplicitBitVect.ToBinary().hex())."""
+    return DataStructs.ExplicitBitVect(bytes.fromhex(fp_hex))
 
-    :param file_name:
-    :param folder_name: the folder from which fingerprints should be loaded
-    :return:
+
+def fingerprints_from_hex(fp_hex: "pd.Series") -> "pd.DataFrame":
     """
-    fingerprints_df_path = os.path.join(PROJECT_ROOT, "data", folder_name, "fingerprints_" + file_name + '.csv')
-    fingerprints = pd.read_csv(fingerprints_df_path)
+    Fingerprint bit matrix from FP_HEX strings, as returned by `calculate_fingerprints`.
+
+    Decoding FP_HEX (written to input_<file>.csv by scripts/train_tSNE.py) avoids recalculating the
+    fingerprints from SMILES and gives exactly the fingerprints of the chemical space maps.
+
+    Parameters
+    ----------
+    fp_hex : pd.Series
+        FP_HEX fingerprints (ExplicitBitVect.ToBinary().hex()); missing values give a row of NaN.
+
+    Returns
+    -------
+    pd.DataFrame
+        Columns 0..n_bits-1 with the bits (0/1) and 'FP_HEX', one row per entry of `fp_hex`.
+    """
+    fp_hex = pd.Series(fp_hex).reset_index(drop=True)
+    valid = fp_hex[fp_hex.map(lambda value: isinstance(value, str))]
+    n_bits = fingerprint_from_hex(valid.iloc[0]).GetNumBits() if len(valid) else 0
+    bits = np.full((len(fp_hex), n_bits), np.nan)
+    row = np.zeros(n_bits)
+    for i, value in valid.items():
+        DataStructs.ConvertToNumpyArray(fingerprint_from_hex(value), row)
+        bits[i] = row
+    fingerprints = pd.DataFrame(bits)
+    fingerprints["FP_HEX"] = fp_hex
     return fingerprints
 
-# def load_fingerprints(df): # does not work, but would be nice
-#     assert 'FP_HEX' in df.columns, ("FP_HEX is missing from coordinates file. "
-#                                                 "Run preprocess data before loading fingerprints")
-#     fingerprints = df['FP_HEX'].apply(hex_to_bv)
-#
-#     fingerprints['FP_HEX'] = df['FP_HEX']
-#     return fingerprints
-#
-#
-# def hex_to_bv(hex_str):
-#     binary = bytes.fromhex(hex_str)
-#     return DataStructs.CreateFromBinaryText(binary)
+
+def load_fingerprints(folder_name, file_name):
+    """
+    Fingerprints of a dataset, decoded from the FP_HEX column of data/<folder_name>/input_<file_name>.csv.
+
+    :param folder_name: dataset folder, e.g. 'ZeroPM'
+    :param file_name: dataset file name, e.g. 'zeropm_v0.9.0' (see config/datasets.py)
+    :return: pandas DataFrame with the columns 0..n_bits-1 (bits) and 'FP_HEX', one row per chemical
+    """
+    input_path = os.path.join(PROJECT_ROOT, "data", folder_name, f"input_{file_name}.csv")
+    fp_hex = pd.read_csv(input_path, usecols=["FP_HEX"])["FP_HEX"]
+    return fingerprints_from_hex(fp_hex)
 
 # -----------------------------
 # Structures and features

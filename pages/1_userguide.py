@@ -9,7 +9,7 @@ st.set_page_config(
 
 st.title("⚙️ User guide")
 st.markdown("""
-COMPASS (**COMPA**rative chemical **S**pace **S**ystem) is an interactive tool for visualizing,
+COMPASS (**COMPA**rative chemical **S**ub-**S**paces) is an interactive tool for visualizing,
 navigating, and comparing chemical spaces.
 
 The application allows users to map chemical datasets onto harmonized reference spaces,
@@ -17,6 +17,7 @@ helping to locate and explore chemical data sets in relation to known chemical l
 st.subheader("Demo vs. full version")
 st.markdown("""
 The online [demo version](compass-demo.streamlit.app) can only map compounds that are already part of the selected reference space.
+Therefore, the similarity perspective is limited to **How similar is the target to the reference?** for these chemicals.
 To transform all of your own chemicals to one of the reference spaces using a pretrained t-SNE model, you can run COMPASS locally ([instructions here](https://github.com/BoCHemia/COMPASS)).
 The local installation requires approx. 10 GB of free storage space on your computer to store data and models.
 """)
@@ -168,16 +169,30 @@ st.divider()
 st.header("🧪 Similarity analysis")
 
 st.markdown("""
-Similarity calculations are available only in the full version of COMPASS.
+Similarity is the Tanimoto similarity of the fingerprints used for the chemical space maps
+(Morgan, radius 2, 1024 bits), averaged over the k nearest neighbors. It is precomputed for the
+datasets in COMPASS and calculated in the app for your own substances (full version). The demo
+version looks up the similarity of your substances found in the reference space: the reference
+chemical itself counts as their nearest neighbor (similarity 1), followed by its precomputed
+nearest neighbors among the other reference chemicals.
 """)
 
 with st.expander("Nearest-Neighbor Similarity"):
     st.markdown("""
-Enable **Include similarity calculation** to compute nearest-neighbor similarity metrics.
+Similarity is shown whenever target chemicals are selected. For your own substances in the full
+version, tick **Calculate similarity for your substances**; this can take several minutes for large
+reference datasets. In the demo version, only the perspective **How similar is the target to the
+reference?** is available for your own substances.
 
-The analysis compares:
-- Target compounds against reference compounds
-- Target compounds against other target compounds
+The **similarity perspective** sets which set is compared with which:
+
+- **How similar is the reference to the target?** Each reference chemical is compared with its
+  nearest neighbors among the target chemicals, e.g. to see which part of a chemical space is
+  covered by the (training) data in the target set.
+- **How similar is the target to the reference?** Each target chemical is compared with its
+  nearest neighbors among the reference chemicals, e.g. to see whether your substances lie within
+  the domain of the reference space.
+
 """)
 
 with st.expander("Similarity parameters"):
@@ -192,11 +207,9 @@ Examples:
 
 ### Similarity threshold
 
-Three options are available:
-
-- None
-- Default
-- Custom
+- **Default:** mean − 0.5 × standard deviation of the similarity of the domain set's chemicals to
+  their nearest neighbors within that set
+- **Custom:** any value between 0 and 1
 
 Thresholds can be used to classify compounds as being inside or outside a desired similarity domain.
 """)
@@ -205,9 +218,12 @@ with st.expander("Additional Similarity Visualizations"):
     st.markdown("""
 When similarity calculations are enabled, COMPASS generates:
 
-- Similarity distribution histograms
-- Threshold-based pie charts (when threshold is selected)
-- Similarity coloring on the chemical space map 
+- Similarity distribution histograms of both sets, with the threshold
+- A pie chart with the number and fraction of chemicals of the set of interest that are shared with
+  the domain set (same InChIKey), or fall above or below its threshold
+- Similarity coloring on the chemical space map: select **Similarity** as color; tick
+  **Use threshold for coloring** to color by above/below the threshold instead of the
+  continuous value
 """)
 
 st.divider()
@@ -219,7 +235,7 @@ st.divider()
 st.header("🌳 ClassyFire Treemap")
 
 st.markdown("""
-COMPASS can visualize the taxonomic composition of datasets using a hierarchical treemap.
+COMPASS visualizes the taxonomic composition of datasets using a hierarchical treemap.
 """)
 
 st.markdown("""
@@ -260,6 +276,24 @@ Caffeine,CN1C(=O)N(C)c2ncn(C)c2C1=O
 Aspirin,CC(=O)OC1=CC=CC=C1C(=O)O""",
         language="text"
     )
+
+    st.markdown("""
+**One row per chemical.** Every row is mapped as a separate chemical. If the same substance is
+repeated, e.g. once per experiment, the copies count as each other's nearest neighbours and the
+similarity within your dataset is overestimated. Report repeated measurements in additional
+columns instead:
+""")
+
+    st.code(
+        """PREFERRED_NAME,SMILES,experimental data 1,experimental data 2
+Caffeine,CN1C(=O)N(C)c2ncn(C)c2C1=O,0.5,12""",
+        language="text"
+    )
+
+    st.markdown("""
+Distinct structures that share an InChIKey, such as stereoisomers or tautomers, are correctly kept
+as separate chemicals.
+""")
 
 with st.expander("Optional data", expanded=True):
     st.markdown("""

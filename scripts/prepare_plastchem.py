@@ -1,3 +1,4 @@
+from config.datasets import DATASETS
 from modules.preprocessing import *
 
 # -----------------------------
@@ -8,7 +9,7 @@ input_path = os.path.join(PROJECT_ROOT, "data")
 temp_path = os.path.join(PROJECT_ROOT, "temp")
 
 folder_name = "PlastChem"
-file_name = "plastchem_db_v1.01"
+file_name = DATASETS[folder_name]
 
 # -----------------------------
 # PREPROCESSING
@@ -24,11 +25,17 @@ df_raw.rename(columns={"plastchem_ID": "PlastChem_ID",
                         "inchi": "INCHI",
                         "inchikey": "INCHIKEY",
                         "exact_mass": "MW"}, inplace=True)
+df_raw["CASRN"] = df_raw["CASRN"].str.lstrip("'")  # CAS numbers carry a leading apostrophe
+
+# polymers and UVCBs are dropped, as they have no defined structure
+polymers_uvcbs = (df_raw["polymers"] == 1) | (df_raw["UVCBs"] == 1)
+print("Dropping ", polymers_uvcbs.sum(), " polymers and UVCBs.")
+df_raw = df_raw[~polymers_uvcbs]
 
 df = df_raw[["PlastChem_ID", "PREFERRED_NAME", "CASRN", "SMILES", "INCHI", "INCHIKEY", "PlastChem_lists"]]
 
 # -----------------------------
-# GET PUBCHEM DATA - missing SMILES (no additional found)
+# GET PUBCHEM DATA - missing SMILES (665 additional found)
 # -----------------------------
 
 df_missing = df[df['SMILES'].isna()]
@@ -36,7 +43,7 @@ df_missing = df[df['SMILES'].isna()]
 print("Missing ", len(df_missing), " SMILES.")
 
 output_file = os.path.join(temp_path, f"{file_name}_pubchem.csv")
-pubchem = get_pubchem_data(df_missing, output_file, 'PlastChem_ID', resume=False)
+pubchem = get_pubchem_data(df_missing, output_file, 'PlastChem_ID', resume=True)
 
 df_pubchem = df.merge(pubchem[["PlastChem_ID", "PREFERRED_NAME", "SMILES", "INCHI"]], on='PlastChem_ID', how='left', suffixes=("", "_fill"))
 
@@ -93,6 +100,13 @@ missing_path = os.path.join(out_dir, f"{file_name}_missing_classyfire.csv")
 df_missing.to_csv(missing_path, index=False)
 
 print(f"{len(df_missing)} of {len(df_classyfire)} entries ({len(df_missing)/len(df_classyfire):.1%}) have no ClassyFire classification. List saved in {missing_path}.")
+
+# -----------------------------
+# FINGERPRINTS
+# -----------------------------
+# Morgan fingerprints (radius 2, 1024 bits) are calculated here and stored as FP_HEX in
+# input_<file>.csv; all other scripts decode them from there (load_fingerprints).
+_, df_classyfire = calculate_fingerprints(df_classyfire)
 
 print(f"Data preparation complete. Saving input_{file_name}.csv.")
 df_classyfire.to_csv(os.path.join(input_path, folder_name, f"input_{file_name}.csv"), index=False)
