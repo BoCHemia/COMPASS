@@ -81,22 +81,21 @@ def get_color_map(palette, df, column_for_color_map):
 
 
 def detect_color_type(series):
+    """
+    Color type of a column: 'binary' for True/False values, 'continuous' for numbers (also when
+    they only take the values 0 and 1, e.g. counts) and 'discrete' otherwise (also for text
+    columns with only two categories, e.g. two ClassyFire classes).
+    """
     s = series.dropna()
-    
-    # boolean
-    if pd.api.types.is_bool_dtype(s):
+    if s.empty:
+        return 'discrete'
+
+    # boolean; a True/False column with missing values is read as object dtype
+    if pd.api.types.is_bool_dtype(s) or pd.api.types.infer_dtype(s, skipna=True) == 'boolean':
         return 'binary'
-    
-    # numeric or boolean
+
     if pd.api.types.is_numeric_dtype(s):
-        unique_vals = set(s.unique())
-        if unique_vals.issubset({0, 1}):
-            return 'binary'
         return 'continuous'
-    
-    # general categorical
-    if s.nunique() == 2:
-        return 'binary'
 
     return 'discrete'
 
@@ -108,7 +107,7 @@ def plot_chemical_space(df, nametag = '', map_on=None,
                    color_type=None,
                    palette=None,
                    size=3, opacity=0.7, symbol='circle', height=700, width=1200,
-                   xy=('TSNE1', 'TSNE2')):
+                   xy=('TSNE1', 'TSNE2'), color_label=None, hover_formats=None):
     """
     Map data into new or onto existing chemical space plot
 
@@ -127,6 +126,9 @@ def plot_chemical_space(df, nametag = '', map_on=None,
     :param height: height of plot
     :param width: width of the plot
     :param xy: names of the x and y coordinate columns, e.g. ('UMAP1', 'UMAP2') (default: t-SNE)
+    :param color_label: title of the color legend / colorbar (default: name of column_for_color_map)
+    :param hover_formats: dict {column: d3 format}, optional number formats of hover_data columns,
+        e.g. {'Similarity': ':.4f'}
     :return: figure object
     """
     print(f"Mapping {nametag} data...")
@@ -134,6 +136,7 @@ def plot_chemical_space(df, nametag = '', map_on=None,
     df['Data origin'] = [nametag]*len(df) # add data origin to each point in dataframe
 
     if column_for_color_map is not None: # coloring by column
+        labels = {column_for_color_map: color_label} if color_label else None
         assert column_for_color_map in df.columns, (f"Column {column_for_color_map} does not exist in dataframe. "
                                                     f"Available columns: {df.columns.tolist()}")
         if color_type== 'discrete': # discrete coloring
@@ -142,7 +145,8 @@ def plot_chemical_space(df, nametag = '', map_on=None,
             input_fig = px.scatter(df, x=xy[0], y=xy[1],
                                    hover_name = hover_name, hover_data=hover_data,
                                    render_mode="webgl", height=height, width=width,
-                                   color=column_for_color_map, color_discrete_map=color_discrete_map)
+                                   color=column_for_color_map, color_discrete_map=color_discrete_map,
+                                   labels=labels)
             input_fig.update_traces(marker=dict(size=size, opacity=opacity, symbol=symbol, line=dict(width=0)))
 
             # Add custom legend traces to control the opacity of the legend markers
@@ -160,18 +164,18 @@ def plot_chemical_space(df, nametag = '', map_on=None,
             input_fig = px.scatter(df, x=xy[0], y=xy[1],
                                    hover_name=hover_name, hover_data=hover_data,
                                    render_mode="webgl", height=height, width=width,
-                                   color=column_for_color_map, color_continuous_scale=color_continuous_scale)
+                                   color=column_for_color_map, color_continuous_scale=color_continuous_scale,
+                                   labels=labels)
             input_fig.update_traces(marker=dict(size=size, opacity=opacity, line=dict(width=0)))
 
         elif color_type== 'binary': # binary coloring
             print("Use {} column to color map as binary".format(column_for_color_map))
             color_binary_map = palette
-            print(color_binary_map)
-            print(df['Similarity'])
             input_fig = px.scatter(df, x=xy[0], y=xy[1],
                                    hover_name = hover_name, hover_data=hover_data,
                                    render_mode="webgl", height=height, width=width, 
-                                   color=column_for_color_map, color_discrete_map=color_binary_map)
+                                   color=column_for_color_map, color_discrete_map=color_binary_map,
+                                   labels=labels)
             input_fig.update_traces(marker=dict(size=size, opacity=opacity, symbol=symbol, line=dict(width=0)))
 
         else:
@@ -193,7 +197,8 @@ def plot_chemical_space(df, nametag = '', map_on=None,
     hovertemplate = ("<b>%{hovertext}</b><br>"
                      f"{coordinate_label}=(%{{x}}, %{{y}})<br>")
     for i, col in enumerate(hover_data):
-        hovertemplate += f"{col}: %{{customdata[{i}]}}<br>"
+        fmt = (hover_formats or {}).get(col, '')  # e.g. ':.4f'
+        hovertemplate += f"{col}: %{{customdata[{i}]{fmt}}}<br>"
     hovertemplate += "<extra></extra>"
     input_fig.update_traces(hovertemplate=hovertemplate, hoverlabel=dict(align="left"))
     
@@ -229,14 +234,20 @@ def plot_chemical_space(df, nametag = '', map_on=None,
 
     return merged_fig
 
-def plot_similarity_histograms(sim_ref, sim_target, threshold=None, nbins=100, opacity=0.7, darkmode=False):
+def plot_similarity_histograms(sim_ref, sim_target, threshold=None, nbins=100, opacity=0.7, darkmode=False,
+                               names=('Reference', 'Target'),
+                               title='Distribution of similarity with Target chemicals'):
     """
     Plot overlaid similarity histograms for reference and target datasets.
     
     :param sim_ref: pd.Series containing similarity values for the reference set
     :param sim_target: pd.Series containing similarity values for the target set
+    :param threshold: float, similarity threshold shown as a vertical line (optional)
     :param nbins: int, number of histogram bins
     :param opacity: float, opacity for overlaid bars
+    :param darkmode: bool, use white instead of black for the target set and the text
+    :param names: tuple of str, legend names of the reference and the target set
+    :param title: str, figure title
     :return: plotly.graph_objects.Figure
     """
     # handle darkmode
@@ -244,17 +255,17 @@ def plot_similarity_histograms(sim_ref, sim_target, threshold=None, nbins=100, o
 
     # Add a dataset identifier
     df_ref_plot = sim_ref.to_frame(name='Similarity').copy()
-    df_ref_plot['dataset'] = 'Reference'
+    df_ref_plot['dataset'] = names[0]
     
     df_target_plot = sim_target.to_frame(name='Similarity').copy()
-    df_target_plot['dataset'] = 'Target'
+    df_target_plot['dataset'] = names[1]
     
     # Concatenate for plotting
     df_plot = pd.concat([df_ref_plot, df_target_plot], axis=0)
     
 
-    custom_colors = {'Reference': "#adadad",
-                    'Target': black_or_white}
+    custom_colors = {names[0]: "#adadad",
+                     names[1]: black_or_white}
     
     # Create histogram
     fig = px.histogram(
@@ -271,18 +282,18 @@ def plot_similarity_histograms(sim_ref, sim_target, threshold=None, nbins=100, o
 
     # Add vertical lines at means
 
-    line_colors = {'Reference': "#AAA7A7",
-                    'Target': black_or_white}
+    line_colors = {names[0]: "#AAA7A7",
+                   names[1]: black_or_white}
     
     mean_ref = df_ref_plot['Similarity'].mean()
     mean_target = df_target_plot['Similarity'].mean()
 
-    fig.add_vline(x=mean_ref, line=dict(color=line_colors['Reference'], width=2, dash='dash'),
+    fig.add_vline(x=mean_ref, line=dict(color=line_colors[names[0]], width=2, dash='dash'),
                 annotation_text=f"mean:\n{mean_ref:.2f}", annotation_position="top", annotation_y = 0.95, 
-                annotation_font=dict(color=line_colors['Reference'], size=12))
-    fig.add_vline(x=mean_target, line=dict(color=line_colors['Target'], width=2, dash='dash'),
+                annotation_font=dict(color=line_colors[names[0]], size=12))
+    fig.add_vline(x=mean_target, line=dict(color=line_colors[names[1]], width=2, dash='dash'),
                 annotation_text=f"mean:\n{mean_target:.2f}", annotation_position="top", annotation_y = 1.00, 
-                annotation_font=dict(color=line_colors['Target'], size=12))
+                annotation_font=dict(color=line_colors[names[1]], size=12))
     
     # Add vertical line for threshold if provided 
     if threshold is not None: 
@@ -290,15 +301,16 @@ def plot_similarity_histograms(sim_ref, sim_target, threshold=None, nbins=100, o
                     annotation_text=f"threshold:\n{threshold:.2f}", annotation_position="top", annotation_y = 1.05, 
                     annotation_font=dict(color='red', size=12))
         
-        dens_ref, _ = np.histogram(sim_ref, bins=nbins, density=True)
-        dens_target, _ = np.histogram(sim_target, bins=nbins, density=True)
+        dens_ref, _ = np.histogram(sim_ref.dropna(), bins=nbins, density=True)
+        dens_target, _ = np.histogram(sim_target.dropna(), bins=nbins, density=True)
         y_max = max(dens_ref.max(), dens_target.max())*1.2
 
         fig.update_yaxes(range=[0, y_max])
     
     fig.update_layout(
-        title=dict(text=f'Distribution of similarity with Target chemicals',x=0.5,xanchor='center'),
-        margin=dict(l=40, r=40, t=80, b=40),
+        title=dict(text=title, x=0.5, xanchor='center'),
+        margin=dict(l=40, r=40, t=80, b=90),
+        legend=dict(orientation='h', yanchor='top', y=-0.2, xanchor='center', x=0.5),  # below the figure
         font_color=black_or_white,
         # align legend look 
         legend_tracegroupgap=0, 
@@ -312,26 +324,37 @@ def plot_similarity_histograms(sim_ref, sim_target, threshold=None, nbins=100, o
 
 
 
-def plot_similarity_threshold_pie(similarity, set_name, threshold=None, colors={'Above': '#1f77b4', 'Below': "#E9AAAA"}):
+def plot_similarity_threshold_pie(similarity, set_name, threshold=None, shared=None,
+                                  colors={'Shared': '#0b2e59', 'Above': '#1f77b4', 'Below': "#E9AAAA"}):
     """
-    Create a pie chart showing the fraction of reference chemicals above/below a similarity threshold.
+    Create a pie chart showing the number of chemicals above/below a similarity threshold and,
+    optionally, the number of chemicals that are also contained in the other set (shared).
 
-    :param similarity: pd.Series with similarity values for the reference set
+    :param similarity: pd.Series with similarity values of the chemical set (missing values are ignored)
     :param threshold: float, similarity threshold
-    :param set_name: str, name of the chemical set
-    :param colors: dict, mapping {'Above': color1, 'Below': color2}
+    :param set_name: str, name of the chemical set, e.g. 'PlastChem chemicals'
+    :param shared: pd.Series of bool, indexed like `similarity`, True if the chemical is also contained
+        in the other set, i.e. same InChIKey (optional); shared chemicals are counted separately, not as
+        above/below
+    :param colors: dict, mapping {'Shared': color1, 'Above': color2, 'Below': color3}
     :return: plotly.graph_objects.Figure
     """
     if threshold is None:
         raise ValueError("Threshold must be provided for pie chart.")
 
-    above_count = (similarity >= threshold).sum()
-    below_count = (similarity < threshold).sum()
+    if shared is None:
+        shared = pd.Series(False, index=similarity.index)
+    shared = shared.loc[similarity.index]
+    counts = {'Above': ((similarity >= threshold) & ~shared).sum(),
+              'Below': ((similarity < threshold) & ~shared).sum()}
+    if shared.any():
+        counts = {'Shared': shared.sum(), **counts}
 
-    df_pie = pd.DataFrame({
-        'Category': ['Above', 'Below'],
-        'Count': [above_count, below_count]
-    })
+    df_pie = pd.DataFrame({'Category': list(counts), 'Count': list(counts.values())})
+    # one decimal for all percentages; very small (large) fractions as <0.1% (>99.9%)
+    percent = 100 * df_pie['Count'] / df_pie['Count'].sum()
+    df_pie['Percent'] = ['<0.1%' if 0 < p < 0.1 else '>99.9%' if 99.9 < p < 100 else f'{p:.1f}%'
+                         for p in percent]
 
     fig = px.pie(
         df_pie,
@@ -343,14 +366,19 @@ def plot_similarity_threshold_pie(similarity, set_name, threshold=None, colors={
     )
 
     fig.update_traces(
-        textposition='inside',
-        textinfo='percent+label',
-        pull=[0.05, 0]  # slightly "pop" the first slice
+        text=df_pie['Percent'],
+        textposition='outside',
+        texttemplate='%{value:,} (%{text})',  # number and fraction of chemicals; labels are in the legend
+        textfont_size=12,
+        pull=[0.05 if c == 'Below' else 0 for c in df_pie['Category']],  # slightly "pop" the Below slice
+        sort=False,  # fixed order Shared / Above / Below instead of sorting by size
+        direction='clockwise'  # slices follow each other clockwise from 12 o'clock
     )
 
+    title = f'{set_name[:1].upper()}{set_name[1:]} above and below threshold'  # capitalized first letter
     fig.update_layout(
-        title=dict(text=f'Fraction of {set_name} chemicals above and below similarity threshold ({threshold:.2f})', x=0.5, xanchor='center'),
-        margin=dict(l=40, r=40, t=40, b=40),
+        title=dict(text=title, x=0.5, xanchor='center'),
+        margin=dict(l=40, r=40, t=70, b=40),  # room between the title and the slice numbers
         showlegend=True,
         font=dict(family="Arial", size=12, color="black")
     )
@@ -719,13 +747,13 @@ def load_metrics_reference(folder_name: str, file_name: str, seed: int = 42,
     which <= ``max_cluster_members`` are sampled; a cluster is organic if its most frequent
     ClassyFire superclass is not in INORGANIC_SUPERCLASSES). Saved to
     data/<folder_name>/metrics_reference_<file_name>.npz and reused while the settings and the
-    fingerprint file are unchanged; otherwise recomputed.
+    fingerprints (FP_HEX of input_<file_name>.csv) are unchanged; otherwise recomputed.
 
     Parameters
     ----------
     folder_name, file_name : str
-        Data set folder and name tag (data/<folder_name>/fingerprints_<file_name>.csv; superclasses
-        from input_<file_name>.csv).
+        Data set folder and name tag (fingerprints decoded from FP_HEX and superclasses from
+        data/<folder_name>/input_<file_name>.csv).
     seed : int
         Seed of the k-means initialisation and of the member sampling.
     n_clusters : int, optional
@@ -741,17 +769,22 @@ def load_metrics_reference(folder_name: str, file_name: str, seed: int = 42,
         'onehot' (m, n_groups): their cluster; 'organic' (n_groups,): organic clusters;
         'D_fp' (n_groups, n_groups): mean fingerprint distance between clusters (1 - Tanimoto).
     """
+    from modules.preprocessing import fingerprints_from_hex
+
     folder = PROJECT_ROOT / "data" / folder_name
     path = folder / f"metrics_reference_{file_name}.npz"
-    fp_path = folder / f"fingerprints_{file_name}.csv"
-    settings = json.dumps({"n_neighbours": 100, "seed": seed, "n_clusters": n_clusters,
-                           "min_cluster_size": min_cluster_size,
-                           "max_cluster_members": max_cluster_members,
-                           "fingerprints_bytes": fp_path.stat().st_size,
-                           "fingerprints_modified": fp_path.stat().st_mtime_ns})
+    settings = {"n_neighbours": 100, "seed": seed, "n_clusters": n_clusters,
+                "min_cluster_size": min_cluster_size, "max_cluster_members": max_cluster_members}
+    # unique fingerprints in the order of the input file (as in the saved 'hex')
+    unique_hex = (pd.read_csv(folder / f"input_{file_name}.csv", usecols=["FP_HEX"])["FP_HEX"]
+                  .dropna().drop_duplicates())
     if path.exists():
         with np.load(path) as saved:
-            if str(saved["settings"]) == settings:
+            saved_settings = json.loads(str(saved["settings"]))
+            # earlier versions also stored the size and date of the fingerprint file; the
+            # fingerprints themselves are compared below instead
+            saved_settings = {key: saved_settings.get(key) for key in settings}
+            if saved_settings == settings and np.array_equal(saved["hex"], unique_hex.to_numpy(dtype=str)):
                 print(f"[{folder_name}] metrics reference loaded from {path}", flush=True)
                 ref = {key: saved[key] for key in saved.files if key != "settings"}
                 ref["onehot"] = (ref.pop("sample_cluster")[:, None]
@@ -760,7 +793,7 @@ def load_metrics_reference(folder_name: str, file_name: str, seed: int = 42,
         print(f"[{folder_name}] {path.name} is outdated (settings or fingerprints changed): "
               f"recomputing", flush=True)
 
-    fps = pd.read_csv(fp_path).dropna().drop_duplicates(subset="FP_HEX")
+    fps = fingerprints_from_hex(unique_hex)
     X = fps.drop(columns=["FP_HEX"]).to_numpy(dtype=bool)
     print(f"[{folder_name}] {len(X)} unique fingerprints: Tanimoto neighbours ...", flush=True)
     nn_idx, nn_sim = tanimoto_neighbours(X, k=100)
@@ -783,7 +816,7 @@ def load_metrics_reference(folder_name: str, file_name: str, seed: int = 42,
     ref = {"hex": fps["FP_HEX"].to_numpy(dtype=str), "nn_idx": nn_idx.astype(np.int32),
            "nn_sim": nn_sim, "sample": sample, "organic": organic,
            "D_fp": cluster_distances(X[sample], onehot, "tanimoto")}
-    np.savez(path, settings=settings, sample_cluster=sample_cluster, **ref)
+    np.savez(path, settings=json.dumps(settings), sample_cluster=sample_cluster, **ref)
     print(f"[{folder_name}] metrics reference saved to {path}", flush=True)
     return {**ref, "onehot": onehot}
 
@@ -804,9 +837,9 @@ def evaluate_chemical_space_metrics(maps: list[dict], seed: int = 42,
     maps : list of dict
         One dict per map (= table row) with keys
         - 'label': method name, e.g. 'UMAP',
-        - 'folder', 'file': data set folder and name tag, e.g. 'ZeroPM', 'zeropm',
+        - 'folder', 'file': data set folder and name tag, e.g. 'ZeroPM', 'zeropm_v0.9.0',
         - 'coordinates': DataFrame with 'FP_HEX' and the map coordinates
-          (e.g. load_coordinates('ZeroPM', 'zeropm', base_dir=..., method='UMAP')),
+          (e.g. load_coordinates('ZeroPM', 'zeropm_v0.9.0', base_dir=..., method='UMAP')),
         - 'xy': names of the coordinate columns, e.g. ('UMAP1', 'UMAP2').
     seed, n_clusters, min_cluster_size, max_cluster_members
         Clustering settings, see ``load_metrics_reference``.

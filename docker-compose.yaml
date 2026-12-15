@@ -22,6 +22,7 @@ services:
       - ./output:/app/output
       - ./app.py:/app/app.py:ro
       - ./modules:/app/modules:ro
+      - ./pages:/app/pages:ro
       - ./config:/app/config:ro
 
   demo:
@@ -35,4 +36,5 @@ services:
       - ./demo_assets:/app/demo_assets:ro
       - ./app.py:/app/app.py:ro
       - ./modules:/app/modules:ro
+      - ./pages:/app/pages:ro
       - ./config:/app/config:ro

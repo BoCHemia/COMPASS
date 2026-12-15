@@ -1,6 +1,6 @@
 # 🧭 COMPASS
 
-**COMPA**rative chemical **S**pace **S**ystem
+**COMPA**rative chemical **S**ub-**S**paces
 
 A navigation tool for exploring chemical space through harmonized
 reference maps.

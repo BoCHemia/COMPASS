@@ -6,10 +6,12 @@ from rdkit import Chem
 from rdkit.Chem import Draw
 import plotly.express as px
 
-from modules.modeling import load_coordinates, save_coordinates
+from modules.modeling import (SIMILARITY_MAX_K, compute_similarity_blocks, load_coordinates,
+                              load_similarity_blocks, mean_knn_similarity, save_coordinates)
 from modules.visualizing import (detect_color_type, plot_chemical_space, plot_similarity_histograms,
                                  plot_similarity_threshold_pie, plot_treemap)
 from modules.preprocessing import get_demo_assets_root
+from config.datasets import DATASETS, dataset_versions
 
 def main():
 
@@ -46,72 +48,52 @@ def main():
     #st.sidebar.markdown("# COMPASS\n") 
 
     st.sidebar.markdown("""
-                        Navigate chemical spaces with COMPASS, the **COMPA**rative chemical **S**pace **S**ystem:
+                        Navigate chemical spaces with COMPASS (**COMPA**rative chemical **S**ub-**S**paces):
                 """)
 
 
     # Step 1: Select reference space
     st.sidebar.markdown("### 1: Select reference chemical space")
-    available_ref_spaces_dict = {'DrugBank': ['5.1.13'],  # should this automatically update with what is available in /data?
-                                    'PFAS': ['nist'],
-                                    'PlastChem': ['db_v1.01'],
-                                    'ZeroPM': [],
-                                    'COCONUT': [],
-                                    'AgroTrak': ['zhang_2025']}
-    
+    # reference spaces (folder names) and the file names of their dataset versions: config/datasets.py
     reference_space = st.sidebar.selectbox('Select reference chemical space"', label_visibility="collapsed",
                             placeholder='Choose an option',
                             index=None,
-                            options=available_ref_spaces_dict.keys(),
+                            options=list(DATASETS),
                             key='ref_space')
     if reference_space:
         reference_folder_name = str(reference_space)
-        reference_file_name = str.lower(reference_space)
+        ref_versions = dataset_versions(reference_space)
+        if len(ref_versions) == 1:
+            # Automatically select the single available version
+            reference_file_name = ref_versions[0]
+            st.sidebar.write(f"Version: **{reference_file_name}**")
+        else:
+            # Let the user choose; the current version is selected by default
+            reference_file_name = st.sidebar.selectbox('Choose version',
+                                            options=ref_versions,
+                                            key='ref_space_version')
 
-        ref_versions = available_ref_spaces_dict.get(reference_space)
-        if ref_versions:
-
-            if len(ref_versions) == 1:
-                # Automatically select the single available version
-                reference_space_version = ref_versions[0]
-                st.sidebar.write(f"Version: **{reference_space_version}**")
-            else:
-                # Let the user choose
-                reference_space_version = st.sidebar.selectbox('Choose version',
-                                                placeholder='Choose an option',
-                                                index=None,
-                                                options=ref_versions,
-                                                key='ref_space_version')
-            if reference_space_version:
-                reference_file_name = str.lower(reference_space + "_" + reference_space_version)
-    
     # Step 2: Select target chemicals to map into
     st.sidebar.markdown("### 2: Select target chemicals to map into the reference space")
     target_space = st.sidebar.selectbox('Select target chemicals to map into the reference space',  label_visibility="collapsed",
                             placeholder='Choose an option',
                             index=None,
-                            options= [None] + list(available_ref_spaces_dict.keys()) + ['my_own_substances'],
+                            options= [None] + list(DATASETS) + ['my_own_substances'],
                             key='target_space')
-    
+
     if target_space:
         target_folder_name = str(target_space)
-        target_file_name = str.lower(target_space)
-
-        target_versions = available_ref_spaces_dict.get(target_space)
-        if target_versions: 
+        if target_space in DATASETS:
+            target_versions = dataset_versions(target_space)
             if len(target_versions) == 1:
                 # Automatically select the single available version
-                target_space_version = target_versions[0]
-                st.sidebar.write(f"Version: **{target_space_version}**")
+                target_file_name = target_versions[0]
+                st.sidebar.write(f"Version: **{target_file_name}**")
             else:
-                # Let the user choose
-                target_space_version = st.sidebar.selectbox('Choose version',
-                                                placeholder='Choose an option',
-                                                index=None,
+                # Let the user choose; the current version is selected by default
+                target_file_name = st.sidebar.selectbox('Choose version',
                                                 options=target_versions,
                                                 key='target_space_version_selectbox')
-            if target_space_version:
-                target_file_name = str.lower(target_space + "_" + target_space_version)
 
     # - Enable .csv upload when the user selects 'my_own_substances'
     if target_space == 'my_own_substances':
@@ -123,12 +105,14 @@ def main():
                 os.makedirs(user_folder)
 
             st.sidebar.warning(
-            "With the demo version you can visualize own substances that are part of the reference space compounds. "
-            "Transforming your own dataset is available using the "
+            "With the demo version you can visualize own substances that are part of the reference space compounds, "
+            "including their similarity to the reference chemicals. Transforming your full dataset and calculating "
+            "similarity in both directions are available using the "
             "[full version](https://github.com/BoCHemia/global-chemical-space/tree/develop) (local installation).")
 
         user_target_chemicals = st.file_uploader("Upload a CSV file with your chemical substances of interest. "
-                                                 "Mandatory columns: 'SMILES', 'PREFERRED_NAME'", type="csv")
+                                                 "Mandatory columns: 'SMILES', 'PREFERRED_NAME'. "
+                                                 "Each row should represent one unique chemical.", type="csv")
 
         @st.cache_data
         def cache_df(df):
@@ -157,10 +141,11 @@ def main():
                 st.error('**Error:** The columns SMILES and PREFERRED_NAME are required in the input file.')
                 st.stop()
 
-            # if TNSE columns are provided (e.g., by accident), rename them to '[column]_input'
+            # if TSNE or Similarity columns are provided (e.g., by accident), rename them to '[column]_input'
+            # so that they are not confused with the values calculated by COMPASS
             df_user = df_user.rename(
                 columns={col: f"{col}_input"
-                        for col in ['TSNE1', 'TSNE2']
+                        for col in ['TSNE1', 'TSNE2', 'Similarity']
                         if col in df_user.columns})
 
             # save user input
@@ -172,14 +157,18 @@ def main():
             st.info("Please upload a CSV file to proceed.")
             st.stop()
 
-    # Step 2.5: Select similarity settings (optional)
-    include_similarity = st.sidebar.checkbox("include similarity calculation")
+    # Step 2.5: Similarity. Precomputed for the datasets in COMPASS, so always included when target
+    # chemicals are selected. For own substances it is calculated in the app in the full version,
+    # which can take a while, so it is optional; the demo looks it up for the substances found in the
+    # reference (precomputed), so it is always included.
+    if target_space == 'my_own_substances':
+        include_similarity = IS_DEMO or st.sidebar.checkbox(
+            "Calculate similarity for your substances",
+            help="The similarity between your substances and the reference chemicals is calculated; "
+                 "this may take several minutes for large datasets.")
+    else:
+        include_similarity = bool(target_space)
     darkmode = st.sidebar.checkbox("dark mode")
-
-    if IS_DEMO & include_similarity:
-            st.sidebar.warning("Uploading similarity calculations are currently not available in the demo version." 
-            "The full version is distributed using Docker and can be run locally on your machine;" 
-            "please follow this [link](https://github.com/BoCHemia/global-chemical-space/tree/develop) and refer to the README for instructions. ")
 
 
     # Step 3: Activate mapping --  Can we make the form/button more beautiful?
@@ -190,8 +179,19 @@ def main():
             st.session_state["submitted"] = True
             # st.cache_resource.clear()  #todo Avoid reusing cached files on resubmission?
 
-    if "submitted" not in st.session_state:
+    # the mapping only runs for the settings that were submitted; any later change (e.g. a new upload)
+    # waits for the button (dark mode is not part of the settings and applies directly)
+    current_config = (reference_space, reference_file_name if reference_space else None,
+                      target_space, target_file_name if target_space else None, include_similarity,
+                      user_target_chemicals.file_id
+                      if target_space == 'my_own_substances' and user_target_chemicals else None)
+    if submitted:
+        st.session_state["submitted_config"] = current_config
+    if "submitted_config" not in st.session_state:
         st.write(f"Please press the '{submit_message}' button to proceed.")
+        st.stop()
+    if st.session_state["submitted_config"] != current_config:
+        st.info(f"The settings have changed; press the '{submit_message}' button to update the mapping.")
         st.stop()
     
     # - Check if everything is set up correctly
@@ -199,11 +199,6 @@ def main():
         missing = []
         if reference_space is None:
             missing.append("reference space")
-        if (available_ref_spaces_dict.get(reference_space)) and (reference_space_version is None):
-            missing.append("reference version")
-
-        if (available_ref_spaces_dict.get(target_space)) and (target_space_version is None):
-            missing.append("target version")
 
         if target_space == "my_own_substances" and user_target_chemicals is None:
             missing.append("CSV file with target chemicals")
@@ -213,8 +208,8 @@ def main():
             st.warning("Please provide: " + ", ".join(missing))
             st.stop()
 
-        # Check that the pair selected is allowed based on the config/allowed_mappings.py file
-        from config.allowed_mappings import is_mapping_allowed, ALLOWED_MAPPINGS
+        # Check that the pair selected is allowed based on the config/datasets.py file
+        from config.datasets import is_mapping_allowed, ALLOWED_MAPPINGS
         if target_space != "my_own_substances":
             if not is_mapping_allowed(reference_space, target_space):
                 # Helpful message: show allowed targets for the chosen reference
@@ -261,6 +256,16 @@ def main():
     def save_coordinates_to_cache(coordinates, folder_name, file_name, reference_name):
         save_coordinates(coordinates, folder_name, file_name, reference_name, base_dir=ASSET_ROOT)
 
+    # similarity blocks are read-only and shared between sessions (cache_resource: no copy per rerun)
+    @st.cache_resource(show_spinner=False)
+    def load_similarity_to_cache(folder_name, file_name, blocks):
+        return load_similarity_blocks(folder_name, file_name, list(blocks), base_dir=ASSET_ROOT)
+
+    @st.cache_resource(show_spinner=False)
+    def compute_similarity_to_cache(reference_folder, reference_file, target_fp_hex):
+        reference_fp_hex = load_coordinates_to_cache(reference_folder, reference_file)['FP_HEX']
+        return compute_similarity_blocks(reference_fp_hex, target_fp_hex)
+
     # load reference coordinates
     reference_coordinates_full = load_coordinates_to_cache(reference_folder_name, reference_file_name)
     print("Loading reference coordinates complete")
@@ -272,13 +277,20 @@ def main():
             progress_bar = st.progress(0)
             status_userdata = st.empty()
 
-            from modules.preprocessing import standardize_structures, calculate_fingerprints, save_user_file, save_fingerprints, get_classyfire_data
+            from modules.preprocessing import standardize_structures, calculate_fingerprints, save_user_file, get_classyfire_data
 
             progress_bar.progress(5)
 
             # - preprocessing
             status_userdata.info("Preprocessing user data")
             df_user = standardize_structures(df_user)
+
+            # one row per chemical: repeated records raise the similarity within the uploaded dataset
+            n_repeated = int(df_user['INCHIKEY'].dropna().duplicated().sum())
+            if n_repeated:
+                st.warning(f"{n_repeated} of {len(df_user)} rows ({n_repeated / len(df_user):.0%}) "
+                           "repeat the InChIKey of an earlier row. Each row should represent one "
+                           "unique chemical; see the user guide on duplicate handling.")
 
             progress_bar.progress(15)
 
@@ -309,7 +321,7 @@ def main():
                 if missing_cf>0:
                     found_cf = len(df_user) - missing_cf
                     st.warning(f"ClassyFire information found for {found_cf} out of {len(df_user)} ({found_cf / len(df_user):.1%}).  \n"
-                               "Consider adding ClassyFire information to your input file to get a full classification.")
+                               "You can add ClassyFire information to your input file to get a full classification.")
                 else:
                     status_userdata.status("ClassyFire information merged; all substances have taxonomy information.")
 
@@ -321,9 +333,9 @@ def main():
             # - fingerprints
             status_userdata.info("Calculating fingerprints")
             new_fingerprints, df_user = calculate_fingerprints(df_user)
+            # the fingerprints are saved as FP_HEX in the user file
             save_user_file(user_dataframe=df_user, folder_name=target_folder_name, file_name=target_file_name, base_dir=ASSET_ROOT)
-            save_fingerprints(fingerprints=new_fingerprints, folder_name=target_folder_name, file_name=target_file_name, base_dir=ASSET_ROOT)
-            
+
             progress_bar.progress(30)
             status_userdata.info("Fingerprints have been calculated and saved")
 
@@ -394,27 +406,47 @@ def main():
             status.info("Loading target coordinates complete")
             project_progress_bar.progress(60)
 
-        # Similarity calculation
-        if include_similarity:
-            if not IS_DEMO:
-                status.info("Calculating similarity between target and reference chemicals")
-                from modules.modeling import create_fpsim2_engine, compute_similarity_fpsim2, extract_knn_results
-
-                max_k = 10  # maximum number of neighbors we want to allow based on calculation speed - should check what is feasible
-
-                # Reference to Target
-                engine, valid_idx = create_fpsim2_engine(target_coordinates, file_name=os.path.join("/tmp", f"fp_{target_file_name}"), smiles_col="SMILES")
-                knn_result_ref, valid_idx_ref = compute_similarity_fpsim2(engine, reference_coordinates, smiles_col='SMILES', k=max_k)
-                knn_sim_ref, knn_idx_ref = extract_knn_results(knn_result_ref, valid_idx_ref, max_k)
-                project_progress_bar.progress(80)
-
-                # Target (self-similarity)
-                knn_result_self, valid_idx_self= compute_similarity_fpsim2(engine, target_coordinates, smiles_col='SMILES', k=max_k+1)
-                knn_sim_self, knn_idx_self= extract_knn_results(knn_result_self, valid_idx_self, max_k+1)
-                project_progress_bar.progress(90)
+        # Similarity: Tanimoto similarity to the k nearest neighbours, per unique fingerprint (FP_HEX).
+        # Precomputed for the datasets in COMPASS (scripts/precompute_similarity.py); for user data,
+        # everything except the similarity within the reference is computed here.
+        similarity_blocks = None
+        if include_similarity and target_space:
+            status.info("Loading similarity between target and reference chemicals")
+            reference_blocks = load_similarity_to_cache(reference_folder_name, reference_file_name,
+                                                        ("self", f"to_{target_file_name}"))
+            if target_space == 'my_own_substances':
+                if IS_DEMO:
+                    # substances are only found if their fingerprint is in the reference: their nearest
+                    # neighbour is the reference chemical itself (similarity 1), followed by its
+                    # precomputed neighbours within the reference (which exclude the chemical itself);
+                    # identical to computing it, as in the full version
+                    found = (reference_blocks["self"]
+                             .reindex(target_coordinates['FP_HEX'].dropna().unique()).dropna(how='all'))
+                    to_reference = found[list(range(1, SIMILARITY_MAX_K))]
+                    to_reference.columns = range(2, SIMILARITY_MAX_K + 1)
+                    to_reference.insert(0, 1, 1.0)
+                    similarity_blocks = {"target_to_reference": to_reference,  # only this perspective
+                                         "target_self": None, "reference_to_target": None}
+                else:
+                    status.info("Calculating similarity between target and reference chemicals; "
+                                "this may take a few minutes")
+                    similarity_blocks = dict(compute_similarity_to_cache(
+                        reference_folder_name, reference_file_name, target_coordinates['FP_HEX']))
             else:
-                pass
-                # load pre-calculated similarity for demo ???
+                target_blocks = load_similarity_to_cache(target_folder_name, target_file_name,
+                                                         ("self", f"to_{reference_file_name}"))
+                similarity_blocks = {"reference_to_target": reference_blocks[f"to_{target_file_name}"],
+                                     "target_self": target_blocks["self"],
+                                     "target_to_reference": target_blocks[f"to_{reference_file_name}"]}
+            similarity_blocks["reference_self"] = reference_blocks["self"]
+            project_progress_bar.progress(90)
+
+            # at least one perspective needs both of its blocks (see fragment_plot_chemical_space)
+            if not any(similarity_blocks[query] is not None and similarity_blocks[domain] is not None
+                       for query, domain in [("reference_to_target", "target_self"),
+                                             ("target_to_reference", "reference_self")]):
+                st.warning("No similarity data available for this combination of datasets.")
+                similarity_blocks = None
 
         project_progress_bar.progress(100)
         status.success("Done!!!")
@@ -429,6 +461,14 @@ def main():
 
 
     ### ----------- VISUALIZATION SECTION -----------  ###
+    # display names of the datasets (legends and titles)
+    reference_label = reference_space
+    target_label = 'your substances' if target_space == 'my_own_substances' else target_space
+
+    def chemicals_of(label):
+        """'PlastChem' -> 'PlastChem chemicals'; 'your substances' stays as it is."""
+        return label if label == 'your substances' else f"{label} chemicals"
+
     ###### Plot 1: Plot user target chemicals on reference space #####
     @st.fragment
     def fragment_plot_chemical_space():    # defining a fragment functions ensure that Streamlit only reruns this part when selecting hue column
@@ -438,6 +478,15 @@ def main():
         alpha_reference = 0.7
         marker_size_target = 3
         alpha_target = 0.7
+
+        # Similarity
+        # binary similarity column used for threshold coloring (ASCII: column names are printed to the console)
+        SIM_ABOVE = 'Above similarity threshold'
+        similarity_available = similarity_blocks is not None
+        # entry in the "Color target by" list between the default columns and the user's own columns
+        USER_COLUMNS_DIVIDER = '──── your columns ────'
+        # number format of the similarity in the hover text
+        HOVER_FORMATS = {'Similarity': ':.4f'}
 
         # - Color settings
         available_palettes_discrete = [
@@ -460,6 +509,8 @@ def main():
                     if 'zhang' in file_name:
                         hue_columns = classyfire + ['Chemical class', 'Primary target class', 'Mode of action',
                                                     'Mode of action group']
+                    elif 'pfas' in file_name:
+                        hue_columns = classyfire + ['F count']
                     else:
                         hue_columns = classyfire
 
@@ -475,29 +526,111 @@ def main():
 
 
                 if dataset_to_color == "Reference":
-                    hue_options_ref = [None] + list(
-                        set(reference_coordinates.columns) & set(allowed_hue_columns(reference_file_name)))
+                    hue_options_ref = [None] + [c for c in allowed_hue_columns(reference_file_name)
+                                                if c in reference_coordinates.columns]
 
-                    if include_similarity:
+                    if similarity_available:
                         hue_options_ref += ['Similarity']
 
                     hue_ref = cols[1].selectbox("Color reference by", hue_options_ref, index=0)
                     hue_target = None  # reset target coloring
 
                 else:
-                    if target_space == 'my_own_substances':
-                        drop_list = ['ID', 'CASRN', 'PREFERRED_NAME', 'INCHIKEY', 'SMILES', 'standardized SMILES', 'TSNE1', 'TSNE2',
-                                     'FP_HEX', 'IUPAC', 'InChI']
-                        hue_options_target = [None] + [c for c in list(target_coordinates.columns) if c not in drop_list]
-                    else:
-                        hue_options_target = [None] + list(
-                            set(target_coordinates.columns) & set(allowed_hue_columns(target_file_name)))
-
-                    if (not 'user' in target_file_name) and include_similarity:
+                    # default columns first (fixed order), then for own substances all other columns
+                    # of the user's file (alphabetical), after a divider entry
+                    default_columns = [c for c in allowed_hue_columns(target_file_name)
+                                       if c in target_coordinates.columns]
+                    hue_options_target = [None] + default_columns
+                    if similarity_available:
                         hue_options_target += ['Similarity']
 
+                    if target_space == 'my_own_substances':
+                        drop_list = ['ID', 'CASRN', 'PREFERRED_NAME', 'INCHIKEY', 'SMILES', 'standardized SMILES', 'TSNE1', 'TSNE2',
+                                     'FP_HEX', 'IUPAC', 'InChI', 'Similarity', SIM_ABOVE, 'Data origin']
+                        user_columns = sorted((c for c in target_coordinates.columns
+                                               if c not in drop_list and c not in default_columns), key=str.lower)
+                        if user_columns:
+                            hue_options_target += [USER_COLUMNS_DIVIDER] + user_columns
+
                     hue_target = cols[1].selectbox("Color target by", hue_options_target, index=0)
+                    if hue_target == USER_COLUMNS_DIVIDER:  # the divider is not a column: no coloring
+                        hue_target = None
                     hue_ref = None  # reset reference coloring
+
+                # - Similarity: continuous value or binary (above/below threshold) coloring
+                color_by_threshold = False
+                if similarity_available and 'Similarity' in (hue_ref, hue_target):
+                    color_by_threshold = cols[1].checkbox(
+                        "Use threshold for coloring",
+                        help="Color chemicals by whether their similarity is above or below the "
+                             "similarity threshold instead of by the continuous similarity value.")
+
+                # - Similarity settings (own row below the main controls). Computed before the display
+                #   settings, so that the 'Similarity' columns exist when their color type is detected.
+                threshold = None
+                similarity_label_ref = similarity_label_target = None
+                if similarity_available:
+                    sim_cols = st.columns(3)
+
+                    # 'reference': reference chemicals are compared with the target chemicals (query = reference)
+                    # 'target': target chemicals are compared with the reference chemicals (query = target)
+                    perspectives = {'reference': f"How similar is {reference_label} to {target_label}?",
+                                    'target': f"How similar is {target_label} to {reference_label}?"}
+                    required = {'reference': ('reference_to_target', 'target_self'),
+                                'target': ('target_to_reference', 'reference_self')}
+                    available = [p for p in perspectives
+                                 if all(similarity_blocks[b] is not None for b in required[p])]
+                    perspective_label = sim_cols[0].selectbox(
+                        "Similarity perspective", [perspectives[p] for p in available],
+                        help="The chemicals of the first set are compared with their k nearest neighbors "
+                             "in the second set. The second set is the reference point, e.g. the data a "
+                             "model was trained on: the default threshold is derived from the similarity "
+                             "of its chemicals to each other.")
+                    perspective = next(p for p in available if perspectives[p] == perspective_label)
+                    similarity_k = sim_cols[1].number_input("Number of nearest neighbors (k)", min_value=1,
+                                                            max_value=SIMILARITY_MAX_K, value=5)
+                    similarity_threshold = sim_cols[2].selectbox(
+                        "Similarity threshold", ['default', 'custom'], index=0,
+                        help="default = mean − 0.5·std of the similarity of the chemicals of the second "
+                             "set to their k nearest neighbors within that set.")
+
+                    if perspective == 'reference':
+                        query_label, domain_label = reference_label, target_label
+                        sim_ref_fp = mean_knn_similarity(similarity_blocks['reference_to_target'], similarity_k)
+                        sim_target_fp = mean_knn_similarity(similarity_blocks['target_self'], similarity_k)
+                        similarity_label_ref = f"Similarity to {target_label} (k={similarity_k})"
+                        similarity_label_target = f"Similarity within {target_label} (k={similarity_k})"
+                    else:
+                        query_label, domain_label = target_label, reference_label
+                        sim_ref_fp = mean_knn_similarity(similarity_blocks['reference_self'], similarity_k)
+                        sim_target_fp = mean_knn_similarity(similarity_blocks['target_to_reference'], similarity_k)
+                        similarity_label_ref = f"Similarity within {reference_label} (k={similarity_k})"
+                        similarity_label_target = f"Similarity to {reference_label} (k={similarity_k})"
+
+                    # per chemical; chemicals with the same fingerprint (e.g. isomers) have the same similarity
+                    similarity_ref = reference_coordinates['FP_HEX'].map(sim_ref_fp)
+                    similarity_target = target_coordinates['FP_HEX'].map(sim_target_fp)
+                    similarity_query, similarity_domain = ((similarity_ref, similarity_target)
+                                                           if perspective == 'reference'
+                                                           else (similarity_target, similarity_ref))
+                    default = float(similarity_domain.mean() - 0.5 * similarity_domain.std())  # Tetko
+
+                    if similarity_threshold == 'custom':
+                        threshold = sim_cols[2].slider("Custom similarity threshold", min_value=0.0,
+                                                       max_value=1.0, value=round(default, 2), step=0.01)
+                    else:
+                        threshold = default
+
+                    # keep the continuous value (also for hover) and add the binary classification
+                    # (missing similarity, e.g. no fingerprint, stays missing)
+                    reference_coordinates['Similarity'] = similarity_ref
+                    target_coordinates['Similarity'] = similarity_target
+                    reference_coordinates[SIM_ABOVE] = (similarity_ref >= threshold).where(similarity_ref.notna())
+                    target_coordinates[SIM_ABOVE] = (similarity_target >= threshold).where(similarity_target.notna())
+
+                    if color_by_threshold:
+                        hue_ref = SIM_ABOVE if hue_ref == 'Similarity' else hue_ref
+                        hue_target = SIM_ABOVE if hue_target == 'Similarity' else hue_target
 
                 # Advanced settings (collapsed by default)
                 settings = cols[2].selectbox("Display settings", ["Default", "Advanced"], index=0)
@@ -544,39 +677,21 @@ def main():
                                          else available_palettes_discrete),
                         )
 
-                # similarity settings
-                if include_similarity and not IS_DEMO:  # hue_ref=='Similarity' or hue_target=='Similarity':
-                    similarity_k = cols[0].number_input("Number of nearest neighbors for similarity", min_value=1,
-                                                        max_value=max_k, value=5)
-                    similarity_threshold = cols[1].selectbox("Similarity threshold", [None, 'default', 'custom'],
-                                                            index=0,
-                                                            help="default = mean similarity of target chemicals to their k nearest neighbors within the target set.")
+                # legend / colorbar titles for similarity coloring
+                def similarity_color_label(hue, label):
+                    if hue == 'Similarity':
+                        return label
+                    if hue == SIM_ABOVE:
+                        return f"{label} ≥ {threshold:.2f}"
+                    return None
 
-                    similarity_ref = knn_sim_ref.iloc[:, :similarity_k].mean(axis=1)
-                    similarity_target = knn_sim_self.iloc[:, 1:similarity_k + 1].mean(axis=1)
-                    default = similarity_target.mean() - 0.5*similarity_target.std() # Tetko
-
-                    if similarity_threshold is None: # "Similarity" is continuous
-                        threshold = None
-                        reference_coordinates['Similarity'] = similarity_ref
-                        target_coordinates['Similarity'] = similarity_target
-
-                    else: # "Similarity" is binary (above threshol = True)
-                        if similarity_threshold == 'default':
-                            threshold = default
-
-                        elif similarity_threshold == 'custom':
-                            
-                            threshold = cols[1].slider("Similarity threshold", min_value=0.0, max_value=1.0,
-                                                    value=default)
-
-                        reference_coordinates['Similarity'] = (similarity_ref >= threshold)
-                        target_coordinates['Similarity'] = (similarity_target >= threshold)
+                color_label_ref = similarity_color_label(hue_ref, similarity_label_ref)
+                color_label_target = similarity_color_label(hue_target, similarity_label_target)
 
             binary_color_map = {True: '#1f77b4', False: "#E9AAAA"}
 
             # - reference set
-            hover_data_ref_preferred = ['Superclass', 'Class', 'Subclass', 'CASRN']
+            hover_data_ref_preferred = ['Superclass', 'Class', 'Subclass', 'CASRN', 'Similarity']
             hover_data_ref_available = [c for c in hover_data_ref_preferred if c in reference_coordinates.columns]
 
             if hue_ref:
@@ -590,19 +705,20 @@ def main():
                                    else 'Spectral')
 
 
-                figure = plot_chemical_space(reference_coordinates, nametag=reference_folder_name + ' reference space',
-                                             hover_name='PREFERRED_NAME', hover_data=hover_data_ref_available,
+                figure = plot_chemical_space(reference_coordinates, nametag=f"{reference_label} (reference)",
+                                             hover_name='PREFERRED_NAME', hover_data=hover_data_ref_available, hover_formats=HOVER_FORMATS,
                                              column_for_color_map=hue_ref, color_type=color_type_ref,
-                                             palette=palette_ref, size=marker_size_reference, opacity=alpha_reference)
+                                             palette=palette_ref, size=marker_size_reference, opacity=alpha_reference,
+                                             color_label=color_label_ref)
             else:
                 color = ('dimgrey' if darkmode else 'lightgrey')
-                figure = plot_chemical_space(reference_coordinates, nametag=reference_folder_name + ' reference space',
-                                             hover_name='PREFERRED_NAME', hover_data=hover_data_ref_available,
+                figure = plot_chemical_space(reference_coordinates, nametag=f"{reference_label} (reference)",
+                                             hover_name='PREFERRED_NAME', hover_data=hover_data_ref_available, hover_formats=HOVER_FORMATS,
                                              color=color, size=marker_size_reference, opacity=alpha_reference)
 
             # - target set
             if target_space:
-                hover_data_preferred = ['Superclass', 'Class', 'Subclass', 'CASRN']
+                hover_data_preferred = ['Superclass', 'Class', 'Subclass', 'CASRN', 'Similarity']
                 hover_data_available = [c for c in hover_data_preferred if c in target_coordinates.columns]
 
                 if hue_target:
@@ -616,17 +732,17 @@ def main():
                                             else binary_color_map if color_type_target == 'binary'
                                             else 'Spectral')
 
-                    figure_1 = plot_chemical_space(target_coordinates, nametag=target_folder_name + ' target space',
+                    figure_1 = plot_chemical_space(target_coordinates, nametag=f"{target_label} (target)",
                                                    map_on=figure,
-                                                   hover_name='PREFERRED_NAME', hover_data=hover_data_available,
+                                                   hover_name='PREFERRED_NAME', hover_data=hover_data_available, hover_formats=HOVER_FORMATS,
                                                    column_for_color_map=hue_target, color_type=color_type_target,
-                                                   palette=palette_target,
+                                                   palette=palette_target, color_label=color_label_target,
                                                    symbol='diamond', size=marker_size_target, opacity=alpha_target)
                 else: # no target hue indicated, show b&w
                     color = ('white' if darkmode else 'black')
-                    figure_1 = plot_chemical_space(target_coordinates, nametag=target_folder_name + ' target space',
+                    figure_1 = plot_chemical_space(target_coordinates, nametag=f"{target_label} (target)",
                                                    map_on=figure,
-                                                   hover_name='PREFERRED_NAME', hover_data=hover_data_available,
+                                                   hover_name='PREFERRED_NAME', hover_data=hover_data_available, hover_formats=HOVER_FORMATS,
                                                    color=color,
                                                    symbol='diamond', size=marker_size_target, opacity=alpha_target) # previously: size=3, opacity=0.7)
 
@@ -653,9 +769,9 @@ def main():
                         # st.markdown(selected_datapoint[0])
                         name = selected_datapoint[0]['hovertext']
                         origin = selected_datapoint[0]["customdata"][-1] # data origin to be found
-                        if 'reference space' in origin:
+                        if origin.endswith('(reference)'):  # nametag of the reference map
                             row = reference_coordinates[reference_coordinates['PREFERRED_NAME']==name]
-                        elif 'target space' in origin:
+                        elif origin.endswith('(target)'):  # nametag of the target map
                             row = target_coordinates[target_coordinates['PREFERRED_NAME']==name]
                         else:
                             st.markdown(f"No data found for {origin}")
@@ -674,11 +790,14 @@ def main():
                     st.info("Select a molecule from the plot.")
 
         # Add similarity plots if similarity is included
-        if include_similarity and not IS_DEMO:
+        if similarity_available:
             col1, col2 = st.columns(2)  # create two columns
 
             with col1:
-                figure_2 = plot_similarity_histograms(similarity_ref, similarity_target, threshold=threshold, darkmode=darkmode)
+                figure_2 = plot_similarity_histograms(
+                    similarity_ref, similarity_target, threshold=threshold, darkmode=darkmode,
+                    names=(f"{reference_label} (reference)", f"{target_label} (target)"),
+                    title=f"Similarity to {chemicals_of(domain_label)} (k={similarity_k})")
                 with st.container(border=True):
                     st.plotly_chart(figure_2, width='stretch', config={"displaylogo": False,
                                                                                 "toImageButtonOptions": {
@@ -691,26 +810,24 @@ def main():
                                                                              })
 
             with col2:
-                if threshold is not None:
-                    figure_3 = None
-                    if dataset_to_color == 'Reference':
-                        figure_3 = plot_similarity_threshold_pie(similarity_ref, set_name='Reference',
-                                                                 threshold=threshold)
-                    elif dataset_to_color == 'Target':
-                        figure_3 = plot_similarity_threshold_pie(similarity_target, set_name='Target',
-                                                                 threshold=threshold)
-
-                    if figure_3 is not None:
-                        with st.container(border=True):
-                            st.plotly_chart(figure_3, width='stretch', config={"displaylogo": False,
-                                                                                "toImageButtonOptions": {
-                                                                                    "format": "png",
-                                                                                    "filename": "piechart",
-                                                                                    "height": 800,
-                                                                                    "width": 1000,
-                                                                                    "scale": 2
-                                                                                }
-                                                                             })
+                # query chemicals that are also in the domain set (same InChIKey), above or below the threshold
+                query_coordinates, domain_coordinates = ((reference_coordinates, target_coordinates)
+                                                         if perspective == 'reference'
+                                                         else (target_coordinates, reference_coordinates))
+                shared = query_coordinates['INCHIKEY'].isin(domain_coordinates['INCHIKEY'].dropna())
+                figure_3 = plot_similarity_threshold_pie(similarity_query.dropna(),
+                                                         set_name=chemicals_of(query_label),
+                                                         threshold=threshold, shared=shared)
+                with st.container(border=True):
+                    st.plotly_chart(figure_3, width='stretch', config={"displaylogo": False,
+                                                                        "toImageButtonOptions": {
+                                                                            "format": "png",
+                                                                            "filename": "piechart",
+                                                                            "height": 800,
+                                                                            "width": 1000,
+                                                                            "scale": 2
+                                                                        }
+                                                                     })
 
         return
 
@@ -746,7 +863,7 @@ def main():
 
         # --- Reference ---
         if required.issubset(reference_coordinates.columns):
-            st.markdown('**' +reference_folder_name + ' reference space**')
+            st.markdown(f"**{reference_label} (reference)**")
             fig_reference = plot_treemap(reference_coordinates, palette=palette)
             st.plotly_chart(fig_reference, width='stretch', config={"displaylogo": False,
                                                                                 "toImageButtonOptions": {
@@ -765,7 +882,7 @@ def main():
 
         # --- Target ---
         if target_space and required.issubset(target_coordinates.columns):
-            st.markdown('**' +target_folder_name + ' target space**')
+            st.markdown(f"**{target_label} (target)**")
             fig_target = plot_treemap(target_coordinates, palette=palette)
             st.plotly_chart(fig_target, width='stretch', config={"displaylogo": False,
                                                                                 "toImageButtonOptions": {
