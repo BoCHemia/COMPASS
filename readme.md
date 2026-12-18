@@ -21,7 +21,8 @@ The demo version:
 -   ✔ Allows exploration of predefined reference spaces
 -   ✔ Displays precomputed mappings
 -   ✔ Provides interactive visualizations
--   ❌ Does **not** allow uploading custom datasets
+-   ✔ Maps user input compounds into reference space (if possible)
+-   ❌ Does **not** allow calculation of t-SNE coordinates for compounds beyond the reference space
 
 If you want to visualize your own dataset on any reference space please use the 💻 Full Version (Local Execution) 
 
@@ -96,13 +97,13 @@ cd global-chemical-space
 Run:
 
 ``` bash
-download.bat
+python download_files.py
 ```
 
 This will automatically fetch required data and trained models from
 Zenodo.
 
-> ⚠️ Note: The full version requires the complete `data/`,  `models/` and `config/`
+> ⚠️ Note: The full version requires the complete `data/` and `models/`
 > folders.
 Please confirm that these folders exist and that they are located in the same level as `modules/` and `app.py` 
 ------------------------------------------------------------------------

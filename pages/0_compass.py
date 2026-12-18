@@ -24,13 +24,13 @@ def main():
     # each time, and should not be exposed to users in the app; this is just for development purposes
     MODE = os.getenv("COMPASS_MODE", "demo").strip().lower()
 
-    # MODE = 'test_demo'  # todo: !!!! remove !!!!
+    MODE = 'test_demo'  # todo: !!!! remove !!!!
     IS_DEMO = MODE in ["demo", "test_demo"]
 
     if MODE == "demo":
-        # current: v1.0.2
-        DEMO_ZIP_URL = os.getenv("COMPASS_DEMO_ZIP_URL", "https://zenodo.org/records/24192877/files/demo_assets.zip")
-        DEMO_ZIP_MD5 = os.getenv("COMPASS_DEMO_ZIP_MD5", "61fba1efecb2f5427373b4f82d24580f")
+        # current: v1.0.3
+        DEMO_ZIP_URL = os.getenv("COMPASS_DEMO_ZIP_URL", "https://zenodo.org/records/24564027/files/demo_assets.zip")
+        DEMO_ZIP_MD5 = os.getenv("COMPASS_DEMO_ZIP_MD5", "49ff25cde544d7a3ec066dcba1d82721")
         ASSET_ROOT = get_demo_assets_root(DEMO_ZIP_URL, expected_md5=DEMO_ZIP_MD5)
 
     elif MODE == "test_demo":
@@ -489,6 +489,39 @@ def main():
         HOVER_FORMATS = {'Similarity': ':.4f'}
 
         # - Color settings
+        custom_hex_30 = [
+            "#f9f871",  # bright yellow — Lipids and lipid-like molecules
+            "#1A7A6E",  # dark teal — Organoheterocyclic compounds
+            "#3ABFCF",  # turquoise — Benzenoids
+            "#9B5FA5",  # purple-pink — Hydrocarbons
+            "#D4A0CC",  # pale pink-purple — Hydrocarbon derivatives
+            "#C02040",  # deep red — Organic acids and derivatives
+            "#1530A8",  # deep navy-blue — Organic nitrogen compounds
+            "#ea5785",  # bright orange — Organic oxygen compounds
+            "#35B84A",  # forest green — Organohalogen compounds
+            "#948800",  # dark olive — Organosulfur compounds
+            "#FF8C42",  # orange — Organophosphorus compounds
+            "#5B2D8E",  # deep purple — Alkaloids and derivatives
+            "#B8E865",  # light green — Phenylpropanoids and polyketides
+            "#0F7A50",  # dark green — Lignans, neolignans and related compounds
+            "#45B8B3",  # teal — Nucleosides, nucleotides, and analogues
+            "#4A88D8",  # steel blue — Organometallic compounds
+            "#7A9FB5",  # muted blue-grey — Mixed metal/non-metal compounds
+            "#1A2255",  # dark navy — Homogeneous metal compounds
+            "#A8DCFA",  # pale sky blue — Homogeneous non-metal compounds
+            "#C5E5E0",  # pale aqua — Inorganic salts
+            "#245060",  # dark teal-grey — Miscellaneous inorganic compounds
+            "#2A0020",  # near-black — not assigned
+            "#C8389A",  # magenta — Organic 1,3-dipolar compounds
+            "#6B3030",  # dark brown-red — Acetylides
+            "#C8C0F0",  # pale lavender — Allenes
+            "#7A0848",  # dark wine — Carbides
+            "#8870E0",  # lavender — Organic Polymers
+            "#FFD8A0",  # pale peach — Organic salts
+            "#FF85B0",  # pink — Organic cations
+            "#7AFFD8",  # mint — Organic anions
+        ]
+        setattr(px.colors.qualitative, 'Chemistry_30', custom_hex_30)
         available_palettes_discrete = [
             name for name in dir(px.colors.qualitative)
             if not name.startswith("_")
@@ -700,7 +733,8 @@ def main():
                 if custom_palette_ref:
                     palette_ref = (custom_palette_ref if color_type_ref != 'binary' else binary_color_map)
                 else:
-                    palette_ref = ('Alphabet' if color_type_ref == 'discrete'
+                    palette_ref = ('Chemistry_30' if hue_ref == 'Superclass'
+                                   else 'Alphabet' if color_type_ref == 'discrete'
                                    else binary_color_map if color_type_ref == 'binary'
                                    else 'Spectral')
 
@@ -728,7 +762,8 @@ def main():
                     if custom_palette_target:
                         palette_target = (custom_palette_target if color_type_target != 'binary' else binary_color_map)
                     else:
-                        palette_target = ('Alphabet' if color_type_target == 'discrete'
+                        palette_target = ( 'Chemistry_30' if hue_ref == 'Superclass'
+                                            else 'Alphabet' if color_type_target == 'discrete'
                                             else binary_color_map if color_type_target == 'binary'
                                             else 'Spectral')
 
@@ -859,7 +894,7 @@ def main():
 
 
         required = {"Superclass", "Class", "Subclass"}
-        palette = ('Alphabet' if custom_palette is None else custom_palette)
+        palette = ('Chemistry_30' if custom_palette is None else custom_palette)
 
         # --- Reference ---
         if required.issubset(reference_coordinates.columns):
