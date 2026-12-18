@@ -557,14 +557,25 @@ def get_demo_assets_root(zip_url: str, expected_md5: str | None = None) -> str:
     marker = cache_base / ".extracted_ok"
 
     # Download if missing
+    headers = {"User-Agent": "compass-app/1.0 (+https://github.com/bochemia/compass)"}
+    url = zip_url if "download=1" in zip_url else f"{zip_url}?download=1"
+
     if not zip_path.exists():
+        tmp_path = zip_path.with_suffix(".part")
         with st.spinner("Downloading demo assets (first run only)..."):
-            r = requests.get(zip_url, stream=True, timeout=120)
-            r.raise_for_status()
-            with zip_path.open("wb") as f:
-                for chunk in r.iter_content(chunk_size=1024 * 1024):
-                    if chunk:
-                        f.write(chunk)
+            try:
+                with requests.get(url, headers=headers, stream=True, timeout=120) as r:
+                    r.raise_for_status()
+                    with tmp_path.open("wb") as f:
+                        for chunk in r.iter_content(chunk_size=1024 * 1024):
+                            if chunk:
+                                f.write(chunk)
+                tmp_path.replace(zip_path)  # only becomes "real" once complete
+            except requests.HTTPError as e:
+                tmp_path.unlink(missing_ok=True)
+                st.error(f"Couldn't download demo assets ({e.response.status_code}). "
+                         "Check that the Zenodo record is public.")
+                st.stop()
 
     # Verify checksum (recommended)
     if expected_md5:
