@@ -30,7 +30,7 @@ def main():
     if MODE == "demo":
         # current: v1.0.4
         DEMO_ZIP_URL = os.getenv("COMPASS_DEMO_ZIP_URL", "https://zenodo.org/records/25335933/files/demo_assets_v1.0.4.zip")
-        DEMO_ZIP_MD5 = os.getenv("COMPASS_DEMO_ZIP_MD5", "12f0c4295b54460e4c150f86ae5a58d8 ")
+        DEMO_ZIP_MD5 = os.getenv("COMPASS_DEMO_ZIP_MD5", "12f0c4295b54460e4c150f86ae5a58d8")
         ASSET_ROOT = get_demo_assets_root(DEMO_ZIP_URL, expected_md5=DEMO_ZIP_MD5)
 
     elif MODE == "test_demo":
